@@ -4,8 +4,8 @@ $('saveProject').onclick=()=>{try{const data={version:1,style:$('style').value,s
 function validateProject(p){if(!p||p.version!==1||!Object.hasOwn(palettes,p.style)||typeof p.source!=='string'||p.source.length>4800||!Array.isArray(p.scenes)||p.scenes.length>20)throw Error('Неверный формат проекта');for(const s of p.scenes){if(!s||typeof s.text!=='string'||s.text.length>240||!Number.isFinite(s.duration)||s.duration<1||s.duration>30||(s.image!=null&&(typeof s.image!=='string'||!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(s.image))))throw Error('Неверная сцена')}return p}
 $('loadProject').onchange=async()=>{const input=$('loadProject'),file=input.files[0];input.value='';if(!file)return;try{if(file.size>50000000)throw Error('Проект превышает 50 МБ');const p=validateProject(JSON.parse(await file.text()));const next=await Promise.all(p.scenes.map(async s=>{const scene={text:s.text,duration:s.duration};if(s.image){scene.image=await new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(Error('Повреждённое изображение'));im.src=s.image})}return scene}));if(scenes.length&&!confirm('Заменить текущие сцены?'))return;scenes=next;$('style').value=p.style;$('source').value=p.source;render();$('status').textContent='Проект открыт'}catch(e){$('status').textContent='Ошибка открытия: '+e.message}};
 
-let exporting=false,cancelExport=false;
-$('cancelExport').onclick=()=>{cancelExport=true};
+let exporting=false,cancelExport=false,interruptExport=()=>{};
+$('cancelExport').onclick=()=>{cancelExport=true;interruptExport()};
 $('exportVideo').onclick=async()=>{
  if(exporting||!scenes.length)return;
  const status=$('exportStatus');
@@ -18,23 +18,23 @@ $('exportVideo').onclick=async()=>{
  const controls=[...document.querySelectorAll('button,input,textarea,select')].filter(e=>e.id!=='cancelExport'), states=controls.map(e=>e.disabled);
  controls.forEach(e=>e.disabled=true);$('cancelExport').disabled=false;
  let stream,recorder,frame=0,hidden=false;
- const visibility=()=>{if(document.hidden){hidden=true;cancelExport=true}};
+ const visibility=()=>{if(document.hidden){hidden=true;cancelExport=true;interruptExport()}};
  document.addEventListener('visibilitychange',visibility);
  try{
  canvas.width=1080;canvas.height=1920;ctx.setTransform(3,0,0,3,0,0);draw(snapshot[0]);
  stream=canvas.captureStream(30);recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:6000000});
  const chunks=[];let failure;
- const finished=new Promise(resolve=>{recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};recorder.onstop=resolve;recorder.onerror=e=>{failure=e.error||Error('Ошибка записи');cancelExport=true;resolve()}});
+ const finished=new Promise(resolve=>{recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};recorder.onstop=resolve;recorder.onerror=e=>{failure=e.error||Error('Ошибка записи');cancelExport=true;interruptExport();resolve()}});
  recorder.start(1000);
  const begin=performance.now();
- await new Promise(resolve=>{function tick(now){const elapsed=(now-begin)/1000;if(cancelExport||elapsed>=total){resolve();return}let t=elapsed,i=0;while(i<snapshot.length-1&&t>=snapshot[i].duration){t-=snapshot[i++].duration}draw(snapshot[i],t/snapshot[i].duration);status.textContent='Запись: '+Math.floor(elapsed)+' / '+Math.ceil(total)+' с';frame=requestAnimationFrame(tick)}frame=requestAnimationFrame(tick)});
- if(recorder.state!=='inactive')recorder.stop();await finished;
+ await new Promise(resolve=>{interruptExport=()=>{cancelAnimationFrame(frame);resolve()};if(cancelExport){interruptExport();return}function tick(now){const elapsed=(now-begin)/1000;if(cancelExport||elapsed>=total){resolve();return}let t=elapsed,i=0;while(i<snapshot.length-1&&t>=snapshot[i].duration){t-=snapshot[i++].duration}draw(snapshot[i],t/snapshot[i].duration);status.textContent='Запись: '+Math.floor(elapsed)+' / '+Math.ceil(total)+' с';frame=requestAnimationFrame(tick)}frame=requestAnimationFrame(tick)});
+ if(recorder.state!=='inactive')recorder.stop();let timeout;try{await Promise.race([finished,new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('Запись не завершилась вовремя')),5000)})])}finally{clearTimeout(timeout)}
  if(failure)throw failure;
  if(cancelExport){status.textContent=hidden?'Экспорт отменён: страница была скрыта':'Экспорт отменён';return}
  const type=recorder.mimeType||chunks[0]?.type||mime;
  const blob=new Blob(chunks,{type});if(!blob.size)throw Error('Пустой видеофайл');
  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='reels-studio.'+(type.includes('mp4')?'mp4':'webm');a.textContent='Сохранить видео ('+a.download+')';status.replaceChildren(a);a.onclick=()=>setTimeout(()=>URL.revokeObjectURL(url),120000);
  }catch(e){status.textContent='Экспорт не выполнен: '+e.message}
- finally{cancelAnimationFrame(frame);if(recorder&&recorder.state!=='inactive')recorder.stop();stream?.getTracks().forEach(t=>t.stop());document.removeEventListener('visibilitychange',visibility);canvas.width=360;canvas.height=640;draw(scenes[0]);controls.forEach((e,i)=>e.disabled=states[i]);$('cancelExport').disabled=true;exporting=false}
+ finally{interruptExport=()=>{};cancelAnimationFrame(frame);if(recorder&&recorder.state!=='inactive'){try{recorder.stop()}catch{}}stream?.getTracks().forEach(t=>t.stop());document.removeEventListener('visibilitychange',visibility);canvas.width=360;canvas.height=640;draw(scenes[0]);controls.forEach((e,i)=>e.disabled=states[i]);$('cancelExport').disabled=true;exporting=false}
 };
 </script></html>
