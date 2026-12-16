@@ -11,6 +11,8 @@ $('cancelExport').onclick=()=>{cancelExport=true;interruptExport()};
 $('exportVideo').onclick=async()=>{
  if(exporting||!scenes.length)return;
  const status=$('exportStatus');
+ if(document.hidden){status.textContent='Откройте страницу перед экспортом';return}
+ if(typeof MediaRecorder!=='undefined'&&typeof MediaRecorder.isTypeSupported!=='function'){status.textContent='Браузер не позволяет проверить формат записи';return}
  if(!window.MediaRecorder||!canvas.captureStream){status.textContent='Браузер не поддерживает локальную запись видео';return}
  const audioFile=$('audioFile').files[0];
  if(audioFile&&audioFile.size>20000000){status.textContent='Аудио превышает 20 МБ';return}
@@ -30,7 +32,7 @@ $('exportVideo').onclick=async()=>{
  if(audioFile){
  const AC=window.AudioContext||window.webkitAudioContext;
  if(!AC)throw Error('Web Audio недоступен');
- audioContext=new AC();await audioContext.resume();
+ audioContext=new AC();let resumeTimer;try{await Promise.race([audioContext.resume(),new Promise((_,reject)=>{resumeTimer=setTimeout(()=>reject(Error('Не удалось запустить звук. Проверьте разрешения браузера и повторите экспорт.')),5000)})])}finally{clearTimeout(resumeTimer)}if(audioContext.state!=='running')throw Error('Звуковой контекст не запущен');
  const buffer=await audioContext.decodeAudioData(await audioFile.arrayBuffer());
  if(buffer.duration<total-0.25)throw Error('Озвучка короче видео: '+buffer.duration.toFixed(1)+' с вместо '+total.toFixed(1)+' с. Скорректируйте длительность сцен или аудио.');
  if(buffer.duration>total+0.25)throw Error('Озвучка длиннее видео: '+buffer.duration.toFixed(1)+' с вместо '+total.toFixed(1)+' с. Скорректируйте длительность сцен или аудио.');
