@@ -47,7 +47,8 @@ $('exportVideo').onclick=async()=>{
  recorder.start(1000);
  if(audioSource)audioSource.start();
  const begin=performance.now();
- await new Promise(resolve=>{interruptExport=()=>{cancelAnimationFrame(frame);resolve()};if(cancelExport){interruptExport();return}function tick(now){const elapsed=(now-begin)/1000;if(cancelExport||elapsed>=total){resolve();return}let t=elapsed,i=0;while(i<snapshot.length-1&&t>=snapshot[i].duration){t-=snapshot[i++].duration}draw(snapshot[i],t/snapshot[i].duration);status.textContent='Запись: '+Math.floor(elapsed)+' / '+Math.ceil(total)+' с';frame=requestAnimationFrame(tick)}frame=requestAnimationFrame(tick)});
+ let recordingTimer;
+ try{await new Promise(resolve=>{interruptExport=()=>{cancelAnimationFrame(frame);resolve()};recordingTimer=setTimeout(()=>{cancelExport=true;interruptExport()},total*1000+5000);if(cancelExport){interruptExport();return}function tick(now){const elapsed=(now-begin)/1000;if(cancelExport||elapsed>=total){resolve();return}let t=elapsed,i=0;while(i<snapshot.length-1&&t>=snapshot[i].duration){t-=snapshot[i++].duration}draw(snapshot[i],t/snapshot[i].duration);status.textContent='Запись: '+Math.floor(elapsed)+' / '+Math.ceil(total)+' с';frame=requestAnimationFrame(tick)}frame=requestAnimationFrame(tick)});}finally{clearTimeout(recordingTimer)}
  if(recorder.state!=='inactive')recorder.stop();let timeout;try{await Promise.race([finished,new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('Запись не завершилась вовремя')),5000)})])}finally{clearTimeout(timeout)}
  if(failure)throw failure;
  if(cancelExport){status.textContent=hidden?'Экспорт отменён: страница была скрыта':'Экспорт отменён';return}
