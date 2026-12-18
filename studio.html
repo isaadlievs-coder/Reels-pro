@@ -51,8 +51,9 @@ $('exportVideo').onclick=async()=>{
  const track=destination.stream.getAudioTracks()[0];if(!track)throw Error('Не удалось создать звуковую дорожку');stream.addTrack(track);
  }
  recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:6000000});
- const chunks=[];let failure;
- const finished=new Promise(resolve=>{recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};recorder.onstop=resolve;recorder.onerror=e=>{failure=e.error||Error('Ошибка записи');cancelExport=true;interruptExport();resolve()}});
+ const chunks=[];let failure,recordedBytes=0;
+ const maxRecordedBytes=96*1024*1024;
+ const finished=new Promise(resolve=>{recorder.ondataavailable=e=>{if(failure||cancelExport||!e.data.size)return;if(recordedBytes+e.data.size>maxRecordedBytes){failure=Error('Лимит записи 96 МиБ. Сократите длительность видео.');chunks.length=0;cancelExport=true;interruptExport();return}recordedBytes+=e.data.size;chunks.push(e.data)};recorder.onstop=resolve;recorder.onerror=e=>{failure=e.error||Error('Ошибка записи');cancelExport=true;interruptExport();resolve()}});
  recorder.start(1000);
  if(audioSource)audioSource.start();
  const begin=performance.now();
