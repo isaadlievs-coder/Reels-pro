@@ -28,6 +28,7 @@ $('exportVideo').onclick=async()=>{
  if(!mime){status.textContent='Поддерживаемый формат записи не найден';return}
  const snapshot=scenes.map(s=>({...s})), total=snapshot.reduce((a,s)=>a+s.duration,0);
  if(total>120){status.textContent='Для первого локального экспорта ограничение 120 секунд';return}
+ if(exportUrl&&!window.confirm('Предыдущее видео будет удалено из редактора. Если вы ещё не сохранили его, нажмите «Отмена» и сохраните файл. Начать новый экспорт?'))return;
  releaseLastExport();
  stop();exporting=true;cancelExport=false;
  const controls=[...document.querySelectorAll('button,input,textarea,select')].filter(e=>e.id!=='cancelExport'), states=controls.map(e=>e.disabled);
