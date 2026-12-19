@@ -63,7 +63,7 @@ $('exportVideo').onclick=async()=>{
  if(audioSource)audioSource.start(begin);
  let recordingTimer;
  try{await new Promise(resolve=>{interruptExport=()=>{cancelAnimationFrame(frame);resolve()};recordingTimer=setTimeout(()=>{cancelExport=true;interruptExport()},total*1000+5000);if(cancelExport){interruptExport();return}function tick(now){if(audioSource&&audioContext.state!=='running'){failure=Error('Звуковой контекст прерван');interruptExport();return}const elapsed=Math.max(0,(audioSource?audioContext.currentTime:now/1000)-begin);if(cancelExport||elapsed>=total){resolve();return}let t=elapsed,i=0;while(i<snapshot.length-1&&t>=snapshot[i].duration){t-=snapshot[i++].duration}try{draw(snapshot[i],t/snapshot[i].duration);status.textContent='Запись: '+Math.floor(elapsed)+' / '+Math.ceil(total)+' с';frame=requestAnimationFrame(tick)}catch(e){failure=e;interruptExport()}}frame=requestAnimationFrame(tick)});}finally{clearTimeout(recordingTimer)}
- if(recorder.state!=='inactive')recorder.stop();let timeout;try{await Promise.race([finished,new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('Запись не завершилась вовремя')),5000)})])}finally{clearTimeout(timeout)}
+ if(recorder.state!=='inactive')recorder.stop();let timeout;try{await Promise.race([finished,new Promise((_,reject)=>{interruptExport=()=>reject(failure||Error('Экспорт отменён'));timeout=setTimeout(()=>reject(Error('Запись не завершилась вовремя')),5000);if(cancelExport)interruptExport()})])}finally{clearTimeout(timeout);interruptExport=()=>{}}
  if(failure)throw failure;
  if(cancelExport){status.textContent=hidden?'Экспорт отменён: страница была скрыта':'Экспорт отменён';return}
  const type=(recorder.mimeType||chunks[0]?.type||mime).toLowerCase();
